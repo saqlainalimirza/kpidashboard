@@ -10,6 +10,7 @@ export const DEALS_TABLE_ID = "tblpcwgO0EguL7K98";
 // this is the one whose DashboardID drives the sync (Deals link to it).
 export const CLIENTS_TABLE_ID = "tbl2yIyegDzYARc5X";
 const STAGE_FIELD = "Pipeline stage";
+const CALL_CANCELLED_FIELD = "Call Cancelled";
 
 // Reverse of STATUS_TO_STAGE: Airtable "Pipeline stage" → Supabase lead_status.
 // Stages not listed here (e.g. "Positive Reply", "Maybe") are pre-meeting and
@@ -33,6 +34,8 @@ export const STAGE_TO_STATUS: Record<string, LeadStatus> = {
   // is worth revisiting. Airtable's older "Future Qualified" is a pre-meeting
   // stage, so it is deliberately not synced (like "Maybe" / "Positive Reply").
   "Future Potential": "future",
+  // Client (or Slack "Cancelled" button) marked a booked call cancelled.
+  "Post Call Cancellation": "cancelled",
 };
 
 // Pull one Deal record straight from Airtable (source of truth).
@@ -71,6 +74,7 @@ const STATUS_TO_STAGE: Record<LeadStatus, string> = {
   lost: "Lost",
   post_meeting_lost: "Post Meeting Lost",
   future: "Future Potential",
+  cancelled: "Post Call Cancellation",
 };
 
 export type AirtableWriteResult =
@@ -112,12 +116,18 @@ async function patchDeal(
 export async function updateDealStage(
   airtableRecordId: string,
   status: LeadStatus,
-  // Kept so callers don't change; the stage no longer depends on it.
+  // Stage no longer depends on it; only used to clear "Call Cancelled".
   _previousStatus?: LeadStatus | null
 ): Promise<AirtableWriteResult> {
   const stage = STATUS_TO_STAGE[status];
   if (!stage) return { ok: false, error: `No Airtable stage mapped for "${status}"` };
-  return patchDeal(airtableRecordId, { [STAGE_FIELD]: stage });
+  const fields: Record<string, unknown> = { [STAGE_FIELD]: stage };
+  // Cancelled also ticks the Deal's "Call Cancelled" checkbox (same as the
+  // Slack Cancelled button). Moving a cancelled lead to any other status
+  // clears it again; other transitions leave the checkbox untouched.
+  if (status === "cancelled") fields[CALL_CANCELLED_FIELD] = true;
+  else if (_previousStatus === "cancelled") fields[CALL_CANCELLED_FIELD] = false;
+  return patchDeal(airtableRecordId, fields);
 }
 
 // Write a newly-created Supabase client id into the matching Airtable Clients

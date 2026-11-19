@@ -10,7 +10,8 @@ export type LeadStatus =
   | "won"
   | "lost"
   | "post_meeting_lost"
-  | "future";
+  | "future"
+  | "cancelled";
 
 export const LEAD_STATUSES: LeadStatus[] = [
   "meeting booked",
@@ -25,6 +26,7 @@ export const LEAD_STATUSES: LeadStatus[] = [
   "lost",
   "post_meeting_lost",
   "future",
+  "cancelled",
 ];
 
 export const STATUS_LABEL: Record<LeadStatus, string> = {
@@ -40,6 +42,7 @@ export const STATUS_LABEL: Record<LeadStatus, string> = {
   lost: "Lost",
   post_meeting_lost: "Post Meeting Lost",
   future: "Future Potential",
+  cancelled: "Cancelled",
 };
 
 

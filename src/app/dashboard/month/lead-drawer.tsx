@@ -63,6 +63,8 @@ export default function LeadDrawer({
 
   async function save() {
     if (reasonMissing) return;
+    if (status === "cancelled" && lead.status !== "cancelled" &&
+        !window.confirm("Mark this call as cancelled?")) return;
     setSaving(true);
     // Status + reason go to Airtable together, so a disqualification can never
     // land there unexplained.

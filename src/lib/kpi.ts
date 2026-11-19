@@ -20,9 +20,9 @@ export type KpiSummary = {
 
 export function computeKpis(leads: Lead[], now = new Date()): KpiSummary {
   // "Booked" = every lead EXCEPT normal "lost", which died before a meeting
-  // happened. "post_meeting_lost" and "future" both follow a real meeting
+  // happened; "cancelled" never took place either. "post_meeting_lost" and "future" both follow a real meeting
   // (lost afterwards / worth revisiting later), so they still count as booked.
-  const total = leads.filter((l) => l.status !== "lost").length;
+  const total = leads.filter((l) => l.status !== "lost" && l.status !== "cancelled").length;
   const upcoming = leads.filter(
     (l) =>
       l.status === "meeting booked" &&

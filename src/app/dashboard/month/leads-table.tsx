@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import { Lead, LEAD_STATUSES, LeadStatus, STATUS_LABEL, SOURCE_LABEL , requiresReason } from "@/lib/types";
 import { useRouter } from "next/navigation";
 import ReasonPrompt from "./reason-prompt";
+import ConfirmPrompt from "./confirm-prompt";
 import LeadDrawer from "./lead-drawer";
 import { pushDealStage, pushDealNotes, pushDealStatusWithReason } from "../lead-actions";
 
@@ -21,6 +22,7 @@ const STATUS_STYLE: Record<LeadStatus, { bg: string; fg: string; dot: string }> 
   lost:                { bg: "#E5E7EB", fg: "#374151", dot: "#6B7280" },
   post_meeting_lost:   { bg: "#FAE8FF", fg: "#86198F", dot: "#C026D3" },
   future:              { bg: "#FEF9C3", fg: "#854D0E", dot: "#EAB308" },
+  cancelled:           { bg: "#F3F4F6", fg: "#4B5563", dot: "#9CA3AF" },
 };
 
 export default function LeadsTable({
@@ -39,6 +41,7 @@ export default function LeadsTable({
   const [leads, setLeads] = useState(initial);
   const [filter, setFilter] = useState<LeadStatus | "all">("all");
   const [openLeadId, setOpenLeadId] = useState<string | null>(initialOpenLeadId ?? null);
+  const [pendingCancel, setPendingCancel] = useState<string | null>(null);
   const [pendingDq, setPendingDq] = useState<{ id: string; status: LeadStatus } | null>(null);
   const [pending, start] = useTransition();
   const router = useRouter();
@@ -89,7 +92,7 @@ export default function LeadsTable({
   const counts: Record<LeadStatus, number> = {
     "meeting booked": 0, rescheduled: 0, show: 0, "no show": 0, "not closed": 0,
     "next stage": 0, "proposal sent": 0, "verbal agreement": 0, won: 0, lost: 0,
-    post_meeting_lost: 0, future: 0,
+    post_meeting_lost: 0, future: 0, cancelled: 0,
   };
   leads.forEach((l) => counts[l.status]++);
 
@@ -165,7 +168,8 @@ export default function LeadsTable({
                               const next = e.target.value as LeadStatus;
                               // Negative outcomes need a written reason, so hold
                               // the change until the prompt is filled in.
-                              if (requiresReason(next)) setPendingDq({ id: l.id, status: next });
+                              if (next === "cancelled") setPendingCancel(l.id);
+                              else if (requiresReason(next)) setPendingDq({ id: l.id, status: next });
                               else patchLead(l.id, { status: next });
                             }}
                             className="appearance-none cursor-pointer rounded-full text-[11px] font-medium pl-7 pr-8 py-1.5 border-0 outline-none focus:ring-2 focus:ring-[var(--violet-200)]"
@@ -254,6 +258,20 @@ export default function LeadsTable({
         </div>
         {pending && <div className="px-5 py-2 text-[11px] text-[var(--muted)] border-t" style={{ borderColor: "var(--border)" }}>Saving…</div>}
       </div>
+
+      {pendingCancel && (
+        <ConfirmPrompt
+          title={`Mark ${leads.find((l) => l.id === pendingCancel)?.full_name || "this call"} as cancelled?`}
+          body="The booked call will be marked Cancelled and the deal moves to Post Call Cancellation in Airtable."
+          confirmLabel="Mark cancelled"
+          onCancel={() => setPendingCancel(null)}
+          onConfirm={async () => {
+            const id = pendingCancel;
+            setPendingCancel(null);
+            await patchLead(id, { status: "cancelled" });
+          }}
+        />
+      )}
 
       {pendingDq && (
         <ReasonPrompt
