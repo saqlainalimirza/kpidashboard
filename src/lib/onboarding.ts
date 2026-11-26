@@ -131,3 +131,16 @@ export function readyLine(v: Partial<OnboardingInput>): string {
   const m = onboardingMissing(v);
   return m.length ? `Missing: ${m.join(", ")}` : "Ready to onboard: yes";
 }
+
+// Remove the onboarding fields from leads before they are handed to the page.
+// RLS lets any user of the tenant read every column, and the page would
+// otherwise serialise these values to their browser even though the drawer
+// hides them. Call with show = (admin on the Scaletopia tenant).
+export function withoutOnboarding<T extends object>(leads: T[], show: boolean): T[] {
+  if (show) return leads;
+  return leads.map((l) => {
+    const copy: Record<string, unknown> = { ...l };
+    for (const k of ONBOARDING_KEYS) delete copy[k];
+    return copy as T;
+  });
+}

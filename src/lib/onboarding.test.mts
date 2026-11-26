@@ -84,3 +84,13 @@ test("ready line: required are AM, retainer, pilot amount, pilot KPI; link optio
     ["pilot amount", "pilot KPI"]
   );
 });
+
+import { withoutOnboarding } from "./onboarding.ts";
+
+test("withoutOnboarding strips the 5 keys unless show is true", () => {
+  const lead = { id: "1", retainer: 5, pilot_amount: 1, responsible_account_manager: "Aaman", pilot_kpi_qualified_shows: 3, proposal_link: "https://x.co", notes: "n" };
+  const stripped = withoutOnboarding([lead], false)[0] as Record<string, unknown>;
+  assert.deepEqual(Object.keys(stripped).sort(), ["id", "notes"]);
+  assert.equal(withoutOnboarding([lead], true)[0], lead);
+  assert.ok("retainer" in lead);
+});

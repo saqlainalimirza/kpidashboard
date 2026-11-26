@@ -6,7 +6,7 @@ import MonthSwitcher from "./month-switcher";
 import SyncButton from "./sync-button";
 import CategoryTabs from "./category-tabs";
 import { getActiveTenant } from "@/lib/active-tenant";
-import { ONBOARDING_TENANT_SLUG } from "@/lib/onboarding";
+import { ONBOARDING_TENANT_SLUG, withoutOnboarding } from "@/lib/onboarding";
 
 export default async function MonthPage({
   searchParams,
@@ -74,10 +74,10 @@ export default async function MonthPage({
       .gte("created_date", start)
       .lt("created_date", end)
       .order("created_date", { ascending: false });
-    prRows = (data ?? []) as Lead[];
+    prRows = withoutOnboarding((data ?? []) as Lead[], showOnboarding);
   }
 
-  const meetings = (meetingsData ?? []) as Lead[];
+  const meetings = withoutOnboarding((meetingsData ?? []) as Lead[], showOnboarding);
   const k = computeKpis(meetings);
   const target = client?.kpi_target_meetings ?? 0;
   const diff = target - k.meetingsBooked;

@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { Lead } from "@/lib/types";
 import PipelineView from "./pipeline-view";
 import { getActiveTenant } from "@/lib/active-tenant";
-import { ONBOARDING_TENANT_SLUG } from "@/lib/onboarding";
+import { ONBOARDING_TENANT_SLUG, withoutOnboarding } from "@/lib/onboarding";
 
 export default async function PipelinePage({
   searchParams,
@@ -40,7 +40,8 @@ export default async function PipelinePage({
     .lt("date_of_meeting", toExclusive.toISOString().slice(0, 10))
     .order("date_of_meeting", { ascending: false });
 
-  const leads = (leadsData ?? []) as Lead[];
+  const showOnboarding = !!active?.isAdmin && active.slug === ONBOARDING_TENANT_SLUG;
+  const leads = withoutOnboarding((leadsData ?? []) as Lead[], showOnboarding);
 
   return (
     <div className="space-y-6 rise">
@@ -61,7 +62,7 @@ export default async function PipelinePage({
         from={from}
         to={to}
         isAdmin={active?.isAdmin ?? false}
-        showOnboarding={!!active?.isAdmin && active.slug === ONBOARDING_TENANT_SLUG}
+        showOnboarding={showOnboarding}
       />
     </div>
   );
