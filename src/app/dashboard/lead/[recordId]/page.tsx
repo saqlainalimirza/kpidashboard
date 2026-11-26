@@ -1,9 +1,8 @@
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { getActiveTenant } from "@/lib/active-tenant";
-import { ACTIVE_TENANT_COOKIE } from "@/lib/active-tenant";
+import { leadMonthUrl } from "@/lib/lead-link";
 
 // Deep link target for Airtable's "Sales Dashboard Link" formula field, which
 // builds .../dashboard/lead/<Airtable record id>. We resolve the Airtable id to
@@ -30,27 +29,16 @@ export default async function LeadDeepLink({
 
   // Admins carry an active-tenant cookie; the lead may belong to a different
   // tenant than the one they were last looking at, so point it at this one.
+  // A server component may not write cookies (Next throws "Cookies can only be
+  // modified in a Server Action or Route Handler"), so the tenant switch happens
+  // in the sibling route handler ./switch, which sets the cookie and then
+  // redirects to the same month URL.
   const active = await getActiveTenant();
   if (active?.isAdmin && active.clientId !== lead.client_id) {
-    const jar = await cookies();
-    jar.set(ACTIVE_TENANT_COOKIE, lead.client_id, {
-      path: "/",
-      sameSite: "lax",
-      maxAge: 60 * 60 * 24 * 365,
-    });
+    redirect(`/dashboard/lead/${encodeURIComponent(recordId)}/switch`);
   }
 
-  // The month view is filtered by date_of_meeting, so open the month the lead
-  // actually appears in. Fall back to created_date for leads with no meeting.
-  const anchor = lead.date_of_meeting ?? lead.created_date;
-  const d = anchor ? new Date(anchor) : new Date();
-  const y = d.getFullYear();
-  const m = d.getMonth() + 1;
-
-  // Meetings and positive replies live on separate tabs; land on the one that
-  // actually contains this lead, or the drawer silently won't open.
-  const tab = lead.category === "pr" ? "&tab=pr" : "";
-  redirect(`/dashboard/month?y=${y}&m=${m}${tab}&lead=${lead.id}`);
+  redirect(leadMonthUrl(lead));
 }
 
 function NotFound({ recordId }: { recordId: string }) {
