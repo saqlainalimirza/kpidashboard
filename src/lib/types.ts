@@ -106,6 +106,13 @@ export type Lead = {
   notes: string | null;
   campaign_name: string | null;
   conversation_history: string | null;
+  // Onboarding fields (Scaletopia tenant only; see lib/onboarding.ts). Optional
+  // so rows read before the migration still type-check.
+  responsible_account_manager?: string | null;
+  retainer?: number | null;
+  pilot_amount?: number | null;
+  pilot_kpi_qualified_shows?: number | null;
+  proposal_link?: string | null;
 };
 
 export type Client = {

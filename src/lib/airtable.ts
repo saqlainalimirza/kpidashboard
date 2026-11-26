@@ -1,4 +1,9 @@
 import { LeadStatus } from "./types";
+import {
+  AIRTABLE_FIELD,
+  ONBOARDING_KEYS,
+  type OnboardingInput,
+} from "./onboarding";
 
 // SERVER-ONLY. Never import into a client component — it uses the Airtable
 // secret. Used to write dashboard status changes back to the Airtable Deals
@@ -196,6 +201,18 @@ export async function updateDealNotes(
   // or a write-back would be invisible and then overwritten on the next pull.
   if (fields.call_recording_url !== undefined)
     patch["Meeting URL"] = fields.call_recording_url ?? "";
+  return patchDeal(airtableRecordId, patch);
+}
+
+// Write onboarding fields to a Deal (only the keys present in `value`). It must
+// already have passed validateOnboarding (account manager in ACCOUNT_MANAGERS, numbers or null, link
+// http(s)). null clears a field in Airtable (single select and URL included).
+export async function updateDealOnboarding(
+  airtableRecordId: string,
+  value: Partial<OnboardingInput>
+): Promise<AirtableWriteResult> {
+  const patch: Record<string, unknown> = {};
+  for (const k of ONBOARDING_KEYS) if (k in value) patch[AIRTABLE_FIELD[k]] = value[k] ?? null;
   return patchDeal(airtableRecordId, patch);
 }
 

@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { updateDealStage, updateDealNotes } from "@/lib/airtable";
+import { updateDealStage, updateDealNotes, updateDealOnboarding } from "@/lib/airtable";
+import { ONBOARDING_TENANT_SLUG, validateOnboarding } from "@/lib/onboarding";
 import { syncCurrentMonth, type MonthSyncSummary } from "@/lib/sync";
 import { getActiveTenant } from "@/lib/active-tenant";
 import { LeadStatus } from "@/lib/types";
@@ -124,4 +125,51 @@ export async function pushDealNotes(
   }
 
   return updateDealNotes(lead.airtable_record_id, fields);
+}
+
+// Save the 5 onboarding fields (account manager, retainer, pilot amount, pilot
+// KPI, proposal link) on a Scaletopia deal. Checked on the server, not just
+// hidden in the UI: caller must be an admin and the lead must belong to the
+// Scaletopia tenant. Airtable Deals is the source of truth, so it is written
+// first; the Supabase copy is only updated if that succeeded.
+export async function saveOnboardingFields(
+  leadId: string,
+  input: Record<string, unknown>
+): Promise<PushStageResult> {
+  const active = await getActiveTenant();
+  if (!active) return { ok: false, error: "Not authenticated." };
+  if (!active.isAdmin) return { ok: false, error: "Admins only." };
+
+  const v = validateOnboarding(input);
+  if (!v.ok) return v;
+
+  const supabase = await createClient();
+  const { data: lead, error } = await supabase
+    .from("leads")
+    .select("airtable_record_id, client_id")
+    .eq("id", leadId)
+    .single();
+  if (error) return { ok: false, error: error.message };
+  if (!lead?.airtable_record_id) {
+    return { ok: false, error: "Lead has no airtable_record_id — nothing to sync." };
+  }
+
+  const tenant = active.allTenants.find((t) => t.id === lead.client_id);
+  if (tenant?.slug !== ONBOARDING_TENANT_SLUG) {
+    return { ok: false, error: "Onboarding fields are only for Scaletopia deals." };
+  }
+
+  const at = await updateDealOnboarding(lead.airtable_record_id, v.value);
+  if (!at.ok) return at;
+
+  const { error: upErr } = await supabase.from("leads").update(v.value).eq("id", leadId);
+  if (upErr) {
+    return {
+      ok: false,
+      error: `Saved to Airtable, but the dashboard copy failed (${upErr.message}). It will fix itself on the next sync.`,
+    };
+  }
+  revalidatePath("/dashboard/month");
+  revalidatePath("/dashboard/pipeline");
+  return { ok: true };
 }

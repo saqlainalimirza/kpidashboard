@@ -28,11 +28,13 @@ export default function PipelineView({
   from,
   to,
   isAdmin = false,
+  showOnboarding = false,
 }: {
   leads: Lead[];
   from: string;
   to: string;
   isAdmin?: boolean;
+  showOnboarding?: boolean;
 }) {
   const router = useRouter();
   const sp = useSearchParams();
@@ -283,6 +285,7 @@ export default function PipelineView({
             }
           }}
           isAdmin={isAdmin}
+          showOnboarding={showOnboarding}
         />
       )}
     </>

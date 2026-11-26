@@ -6,6 +6,7 @@ import MonthSwitcher from "./month-switcher";
 import SyncButton from "./sync-button";
 import CategoryTabs from "./category-tabs";
 import { getActiveTenant } from "@/lib/active-tenant";
+import { ONBOARDING_TENANT_SLUG } from "@/lib/onboarding";
 
 export default async function MonthPage({
   searchParams,
@@ -24,6 +25,8 @@ export default async function MonthPage({
   const supabase = await createClient();
   const active = await getActiveTenant();
   const myClientId = active?.clientId;
+  // Onboarding block in the lead drawer: admins on the Scaletopia tenant only.
+  const showOnboarding = !!active?.isAdmin && active.slug === ONBOARDING_TENANT_SLUG;
 
   if (!myClientId) {
     return (
@@ -163,9 +166,9 @@ export default async function MonthPage({
       />
 
       {tab === "meetings" ? (
-        <LeadsTable leads={meetings} isAdmin={active?.isAdmin ?? false} openLeadId={params.lead} />
+        <LeadsTable leads={meetings} isAdmin={active?.isAdmin ?? false} showOnboarding={showOnboarding} openLeadId={params.lead} />
       ) : (
-        <LeadsTable leads={prRows} prMode isAdmin={active?.isAdmin ?? false} openLeadId={params.lead} />
+        <LeadsTable leads={prRows} prMode isAdmin={active?.isAdmin ?? false} showOnboarding={showOnboarding} openLeadId={params.lead} />
       )}
     </div>
   );

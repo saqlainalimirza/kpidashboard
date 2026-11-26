@@ -22,6 +22,11 @@ export type SyncOutcome = {
 
 type Deal = { id: string; fields: Record<string, unknown> };
 
+// Airtable number/currency fields come back as numbers; blank is undefined.
+function num(v: unknown): number | null {
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+
 // Map one Airtable Deal to a leads row. Returns a skip reason instead of a row
 // when the deal isn't a syncable meeting (pre-meeting stage or no client link).
 export function mapDealToRow(
@@ -67,6 +72,13 @@ export function mapDealToRow(
       // Recording links live in "Meeting URL" (Fathom). The "Recordings" field
       // exists but is empty on every deal — mapping it here wiped call_recording_url.
       call_recording_url: first(f["Meeting URL"]),
+      // Onboarding fields (Deals; see lib/onboarding.ts). Always present, null
+      // when blank, for the same bulk-upsert reason as above.
+      responsible_account_manager: first(f["Responsible Account Manager"]),
+      retainer: num(f["Retainer"]),
+      pilot_amount: num(f["Pilot Amount"]),
+      pilot_kpi_qualified_shows: num(f["Pilot KPI - Qualified Shows"]),
+      proposal_link: first(f["Proposal Link"]),
     },
   };
 }

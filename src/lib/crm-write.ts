@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { updateDealStage, updateDealNotes } from "@/lib/airtable";
+import { updateDealStage, updateDealNotes, updateDealOnboarding } from "@/lib/airtable";
+import { ONBOARDING_KEYS, validateOnboarding } from "@/lib/onboarding";
 import { LEAD_STATUSES, LeadStatus } from "@/lib/types";
 
 // Write plumbing for /api/crm/*. Kept separate from the read-only insights API
@@ -38,7 +39,11 @@ const NUMERIC = [
 const TEXT = ["notes", "call_recording_url", "full_name", "company_name", "email", "phone", "website", "dq_reason"] as const;
 const DATE = ["date_of_meeting", "call_scheduled_for", "created_date", "closed_date"] as const;
 
-export const EDITABLE = ["status", ...NUMERIC, ...TEXT, ...DATE] as const;
+// Onboarding fields (Scaletopia deals). Validated together by validateOnboarding
+// and mirrored to Airtable Deals; see lib/onboarding.ts.
+const ONBOARDING = ONBOARDING_KEYS;
+
+export const EDITABLE = ["status", ...NUMERIC, ...TEXT, ...DATE, ...ONBOARDING] as const;
 
 export type ValidationResult =
   | { ok: true; patch: Record<string, unknown> }
@@ -52,6 +57,9 @@ export function validateLeadPatch(body: Record<string, unknown>): ValidationResu
     if (!(EDITABLE as readonly string[]).includes(k)) {
       unknown.push(k);
       continue;
+    }
+    if ((ONBOARDING as readonly string[]).includes(k)) {
+      continue; // validated as a group below
     }
     if (k === "status") {
       if (!LEAD_STATUSES.includes(v as LeadStatus)) {
@@ -68,6 +76,19 @@ export function validateLeadPatch(body: Record<string, unknown>): ValidationResu
     } else {
       patch[k] = v === "" ? null : v;
     }
+  }
+
+  const onboardingKeys = Object.keys(body).filter((k) =>
+    (ONBOARDING as readonly string[]).includes(k)
+  );
+  if (onboardingKeys.length) {
+    // Validate just the keys supplied: unspecified ones are padded with null
+    // for the validator and then dropped, so they are not cleared.
+    const padded: Record<string, unknown> = Object.fromEntries(ONBOARDING.map((k) => [k, null]));
+    for (const k of onboardingKeys) padded[k] = body[k];
+    const r = validateOnboarding(padded);
+    if (!r.ok) return { ok: false, error: r.error };
+    for (const k of onboardingKeys) patch[k] = r.value[k as keyof typeof r.value];
   }
 
   if (unknown.length) {
@@ -118,6 +139,14 @@ export async function mirrorToAirtable(
         : {}),
     });
     if (r.ok) mirrored.push(...MIRRORED.filter((k) => k in patch));
+    else airtableError = r.error;
+  }
+  const onboardingPatch = Object.fromEntries(
+    ONBOARDING.filter((k) => k in patch).map((k) => [k, patch[k]])
+  );
+  if (Object.keys(onboardingPatch).length) {
+    const r = await updateDealOnboarding(airtableRecordId, onboardingPatch);
+    if (r.ok) mirrored.push(...Object.keys(onboardingPatch));
     else airtableError = r.error;
   }
   return { mirrored, airtableError };

@@ -7,6 +7,7 @@ const COOKIE = "active_tenant_id";
 export type ActiveTenant = {
   clientId: string | null;
   name: string;
+  slug: string | null;
   isAdmin: boolean;
   allTenants: { id: string; name: string; slug: string }[];
 };
@@ -33,6 +34,7 @@ export const getActiveTenant = cache(async function _getActiveTenant(): Promise<
     return {
       clientId: c?.id ?? null,
       name: c?.name ?? "",
+      slug: c?.slug ?? null,
       isAdmin: false,
       allTenants: [],
     };
@@ -56,6 +58,7 @@ export const getActiveTenant = cache(async function _getActiveTenant(): Promise<
   return {
     clientId: active?.id ?? null,
     name: active?.name ?? "Pick a tenant",
+    slug: active?.slug ?? null,
     isAdmin: true,
     allTenants: tenants,
   };

@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { Lead } from "@/lib/types";
 import PipelineView from "./pipeline-view";
 import { getActiveTenant } from "@/lib/active-tenant";
+import { ONBOARDING_TENANT_SLUG } from "@/lib/onboarding";
 
 export default async function PipelinePage({
   searchParams,
@@ -55,7 +56,13 @@ export default async function PipelinePage({
         </p>
       </div>
 
-      <PipelineView leads={leads} from={from} to={to} isAdmin={active?.isAdmin ?? false} />
+      <PipelineView
+        leads={leads}
+        from={from}
+        to={to}
+        isAdmin={active?.isAdmin ?? false}
+        showOnboarding={!!active?.isAdmin && active.slug === ONBOARDING_TENANT_SLUG}
+      />
     </div>
   );
 }

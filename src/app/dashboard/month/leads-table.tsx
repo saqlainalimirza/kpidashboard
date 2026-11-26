@@ -29,11 +29,13 @@ export default function LeadsTable({
   leads: initial,
   prMode = false,
   isAdmin = false,
+  showOnboarding = false,
   openLeadId: initialOpenLeadId,
 }: {
   leads: Lead[];
   prMode?: boolean;
   isAdmin?: boolean;
+  showOnboarding?: boolean;
   // Set by the /dashboard/lead/<airtable id> deep link (Airtable's "Sales
   // Dashboard Link"), so the drawer is already open on arrival.
   openLeadId?: string;
@@ -306,6 +308,7 @@ export default function LeadsTable({
           onSave={(patch) => patchLead(openLead.id, patch)}
           onDelete={deleteLead}
           isAdmin={isAdmin}
+          showOnboarding={showOnboarding}
         />
       )}
     </>

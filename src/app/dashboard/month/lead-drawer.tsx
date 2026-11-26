@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Lead, LEAD_STATUSES, LeadStatus, STATUS_LABEL, requiresReason } from "@/lib/types";
-import { pushDealStatusWithReason } from "../lead-actions";
+import { useRouter } from "next/navigation";
+import { pushDealStatusWithReason, saveOnboardingFields } from "../lead-actions";
+import { ACCOUNT_MANAGERS, readyLine, onboardingMissing } from "@/lib/onboarding";
 
 export default function LeadDrawer({
   lead,
@@ -11,12 +13,15 @@ export default function LeadDrawer({
   onSave,
   onDelete,
   isAdmin = false,
+  showOnboarding = false,
 }: {
   lead: Lead;
   onClose: () => void;
   onSave: (patch: Partial<Lead>) => Promise<void> | void;
   onDelete?: (id: string) => Promise<void> | void;
   isAdmin?: boolean;
+  // Admins on the Scaletopia tenant only. The server action checks this too.
+  showOnboarding?: boolean;
 }) {
   const [status, setStatus] = useState<LeadStatus>(lead.status);
   // A negative outcome cannot be saved without a written reason.
@@ -35,6 +40,16 @@ export default function LeadDrawer({
   );
   const [recording, setRecording] = useState(lead.call_recording_url ?? "");
   const [notes, setNotes] = useState(lead.notes ?? "");
+  const router = useRouter();
+  const [ob, setOb] = useState({
+    am: lead.responsible_account_manager ?? "",
+    retainer: lead.retainer != null ? String(lead.retainer) : "",
+    pilot: lead.pilot_amount != null ? String(lead.pilot_amount) : "",
+    kpi: lead.pilot_kpi_qualified_shows != null ? String(lead.pilot_kpi_qualified_shows) : "",
+    link: lead.proposal_link ?? "",
+  });
+  const [obSaving, setObSaving] = useState(false);
+  const [obMsg, setObMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<number | null>(null);
 
@@ -94,6 +109,28 @@ export default function LeadDrawer({
     setSaving(false);
     setSavedAt(Date.now());
     setTimeout(() => setSavedAt(null), 1500);
+  }
+
+  const obNum = (v: string) => (v.trim() === "" ? null : Number(v));
+  const obValue = {
+    responsible_account_manager: ob.am || null,
+    retainer: obNum(ob.retainer),
+    pilot_amount: obNum(ob.pilot),
+    pilot_kpi_qualified_shows: obNum(ob.kpi),
+    proposal_link: ob.link.trim() || null,
+  };
+
+  async function saveOnboarding() {
+    setObSaving(true);
+    setObMsg(null);
+    const res = await saveOnboardingFields(lead.id, obValue);
+    setObSaving(false);
+    if (!res.ok) {
+      setObMsg({ ok: false, text: res.error });
+      return;
+    }
+    setObMsg({ ok: true, text: "Saved to Airtable" });
+    router.refresh();
   }
 
   if (!mounted) return null;
@@ -233,6 +270,87 @@ export default function LeadDrawer({
               <Money value={mrr} onChange={setMrr} />
             </Field>
           </div>
+
+          {showOnboarding && (
+            <div
+              className="rounded-xl border bg-white p-4 space-y-3.5"
+              style={{ borderColor: "var(--border-strong)" }}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] uppercase tracking-[0.22em] text-[var(--muted)] font-semibold">
+                  Onboarding
+                </span>
+                <span
+                  className="text-[12px] font-medium"
+                  style={{
+                    color: onboardingMissing(obValue).length ? "#9A3412" : "#065F46",
+                  }}
+                >
+                  {readyLine(obValue)}
+                </span>
+              </div>
+              <Field label="Account Manager">
+                <select
+                  value={ob.am}
+                  onChange={(e) => setOb({ ...ob, am: e.target.value })}
+                  className="w-full rounded-lg border bg-white px-3.5 py-2.5 text-[13px] outline-none focus:border-[var(--violet)] focus:ring-4 focus:ring-[var(--violet-50)]"
+                  style={{ borderColor: "var(--border-strong)" }}
+                >
+                  <option value="">Choose...</option>
+                  {ACCOUNT_MANAGERS.map((n) => (
+                    <option key={n} value={n}>{n}</option>
+                  ))}
+                </select>
+              </Field>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Retainer (per month)">
+                  <Money value={ob.retainer} onChange={(v) => setOb({ ...ob, retainer: v })} />
+                </Field>
+                <Field label="Pilot Amount">
+                  <Money value={ob.pilot} onChange={(v) => setOb({ ...ob, pilot: v })} />
+                </Field>
+              </div>
+              <Field label="Pilot KPI - Qualified Shows">
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={ob.kpi}
+                  onChange={(e) => setOb({ ...ob, kpi: e.target.value })}
+                  className="w-full rounded-lg border bg-white px-3.5 py-2.5 text-[13px] tabular outline-none focus:border-[var(--violet)] focus:ring-4 focus:ring-[var(--violet-50)]"
+                  style={{ borderColor: "var(--border)" }}
+                />
+              </Field>
+              <Field label="Proposal Link (optional)">
+                <input
+                  type="url"
+                  placeholder="https://..."
+                  value={ob.link}
+                  onChange={(e) => setOb({ ...ob, link: e.target.value })}
+                  className="w-full rounded-lg border bg-white px-3.5 py-2.5 text-[13px] outline-none focus:border-[var(--violet)] focus:ring-4 focus:ring-[var(--violet-50)]"
+                  style={{ borderColor: "var(--border-strong)" }}
+                />
+              </Field>
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={saveOnboarding}
+                  disabled={obSaving}
+                  className="rounded-lg text-white font-medium px-4 py-2 text-[13px] disabled:opacity-50"
+                  style={{ background: "var(--violet)" }}
+                >
+                  {obSaving ? "Saving..." : "Save onboarding"}
+                </button>
+                {obMsg && (
+                  <span
+                    className="text-[12px]"
+                    style={{ color: obMsg.ok ? "#047857" : "#9F1239" }}
+                  >
+                    {obMsg.ok ? "✓ " : ""}{obMsg.text}
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Recording */}
           <Field label="Call Recording URL">
