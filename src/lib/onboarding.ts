@@ -139,7 +139,7 @@ export function readyLine(v: Partial<OnboardingInput>): string {
 export function withoutOnboarding<T extends object>(leads: T[], show: boolean): T[] {
   if (show) return leads;
   return leads.map((l) => {
-    const copy: Record<string, unknown> = { ...l };
+    const copy = { ...(l as Record<string, unknown>) };
     for (const k of ONBOARDING_KEYS) delete copy[k];
     return copy as T;
   });
