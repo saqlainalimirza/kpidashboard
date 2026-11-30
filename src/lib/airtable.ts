@@ -135,6 +135,26 @@ export async function updateDealStage(
   return patchDeal(airtableRecordId, fields);
 }
 
+// Stage + disqualification reason in ONE Airtable PATCH. A single-record PATCH
+// is all-or-nothing, so a disqualification can never land without its reason,
+// and it costs one round trip instead of two.
+export async function updateDealStageAndReason(
+  airtableRecordId: string,
+  status: LeadStatus,
+  reason: string,
+  previousStatus?: LeadStatus | null
+): Promise<AirtableWriteResult> {
+  const stage = STATUS_TO_STAGE[status];
+  if (!stage) return { ok: false, error: `No Airtable stage mapped for "${status}"` };
+  const fields: Record<string, unknown> = {
+    [STAGE_FIELD]: stage,
+    "Not closed-reason-feedback": reason,
+  };
+  if (status === "cancelled") fields[CALL_CANCELLED_FIELD] = true;
+  else if (previousStatus === "cancelled") fields[CALL_CANCELLED_FIELD] = false;
+  return patchDeal(airtableRecordId, fields);
+}
+
 // Write a newly-created Supabase client id into the matching Airtable Clients
 // record's DashboardID. That field is what links Deals to a dashboard tenant —
 // without it, a client's deals never sync. Matched on exact "Client Name".

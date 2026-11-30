@@ -44,7 +44,11 @@ export default function LeadsTable({
   const [filter, setFilter] = useState<LeadStatus | "all">("all");
   const [openLeadId, setOpenLeadId] = useState<string | null>(initialOpenLeadId ?? null);
   const [pendingCancel, setPendingCancel] = useState<string | null>(null);
-  const [pendingDq, setPendingDq] = useState<{ id: string; status: LeadStatus } | null>(null);
+  const [pendingDq, setPendingDq] = useState<{ id: string; status: LeadStatus; initial?: string } | null>(null);
+  // Bottom-right status chip for background saves: "Saving…" while any are in
+  // flight, then a short "Saved" / error message.
+  const [savingCount, setSavingCount] = useState(0);
+  const [toast, setToast] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [pending, start] = useTransition();
   const router = useRouter();
   const supabase = createClient();
@@ -52,6 +56,43 @@ export default function LeadsTable({
   useEffect(() => {
     setLeads(initial);
   }, [initial]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), toast.kind === "error" ? 8000 : 2500);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  // Mark a lead negative (Unqualified etc.) WITHOUT keeping the person on the
+  // popup: the modal has already closed and the row already shows the new status;
+  // the save runs in the background and rolls back (reopening the popup with the
+  // typed reason) only if it fails.
+  async function saveNegativeStatus(id: string, status: LeadStatus, reason: string) {
+    const previousStatus = leads.find((l) => l.id === id)?.status ?? null;
+    setLeads((ls) => ls.map((l) => (l.id === id ? { ...l, status } : l)));
+    setSavingCount((n) => n + 1);
+    let error: string | null = null;
+    try {
+      const res = await pushDealStatusWithReason(id, status, reason, previousStatus);
+      if (!res.ok) error = res.error;
+    } catch (e) {
+      error = (e as Error).message || "Network error";
+    }
+    setSavingCount((n) => n - 1);
+    if (!error) {
+      setToast({ kind: "ok", text: "Saved" });
+      return;
+    }
+    // Roll back only if the row still shows our optimistic status, so a newer
+    // change made in the meantime is never overwritten.
+    if (previousStatus) {
+      setLeads((ls) =>
+        ls.map((l) => (l.id === id && l.status === status ? { ...l, status: previousStatus } : l))
+      );
+    }
+    setToast({ kind: "error", text: `Could not save: ${error}` });
+    setPendingDq({ id, status, initial: reason });
+  }
 
   async function patchLead(id: string, patch: Partial<Lead>) {
     // Captured before the optimistic update, so Airtable can tell a
@@ -280,25 +321,23 @@ export default function LeadsTable({
           leadName={leads.find((l) => l.id === pendingDq.id)?.full_name ?? null}
           status={pendingDq.status}
           onCancel={() => setPendingDq(null)}
-          onConfirm={async (reason) => {
+          initial={pendingDq.initial}
+          onConfirm={(reason) => {
             const { id, status } = pendingDq;
-            const previousStatus =
-              leads.find((l) => l.id === id)?.status ?? null;
-            const res = await pushDealStatusWithReason(
-              id,
-              status,
-              reason,
-              previousStatus
-            );
-            if (!res.ok) {
-              alert(`Could not save: ${res.error}`);
-              return;
-            }
-            setLeads((ls) => ls.map((l) => (l.id === id ? { ...l, status } : l)));
-            await supabase.from("leads").update({ status }).eq("id", id);
             setPendingDq(null);
+            void saveNegativeStatus(id, status, reason);
           }}
         />
+      )}
+
+      {(savingCount > 0 || toast) && (
+        <div
+          role="status"
+          className="fixed bottom-5 right-5 z-[130] rounded-xl bg-[var(--ink)] px-4 py-2.5 text-[13px] font-medium text-white shadow-lg"
+          style={toast?.kind === "error" && savingCount === 0 ? { background: "#BE123C" } : undefined}
+        >
+          {savingCount > 0 ? "Saving…" : toast?.text}
+        </div>
       )}
 
       {openLead && (
