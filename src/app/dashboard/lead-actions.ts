@@ -2,7 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { updateDealStage, updateDealNotes } from "@/lib/airtable";
+import {
+  updateDealStage,
+  updateDealNotes,
+  updateDealStageAndReason,
+} from "@/lib/airtable";
 import { syncCurrentMonth, type MonthSyncSummary } from "@/lib/sync";
 import { getActiveTenant } from "@/lib/active-tenant";
 import { LeadStatus } from "@/lib/types";
@@ -68,8 +72,16 @@ export async function pushDealStage(
 }
 
 // Set a lead's status AND its disqualification reason in one call. Used when a
-// negative status is chosen: the reason is mandatory, so both must land together
-// rather than leaving a disqualification in Airtable with no explanation.
+// negative status is chosen: the reason is mandatory, so both must land together.
+//
+// Order matters: Airtable first (stage + reason in ONE patch), Supabase second.
+// The Supabase status change fires a trigger that makes n8n write the stage into
+// Airtable too; writing Supabase first would let a disqualification reach Airtable
+// without its reason if the reason write then failed.
+//
+// No explicit auth.getUser() here: the proxy already authenticated the request,
+// and the leads RLS policies hide every row from an unauthenticated caller, so
+// the select below fails for them. That saves a cross-region round trip.
 export async function pushDealStatusWithReason(
   leadId: string,
   status: LeadStatus,
@@ -80,11 +92,6 @@ export async function pushDealStatusWithReason(
   if (!trimmed) return { ok: false, error: "A reason is required." };
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { ok: false, error: "Not authenticated." };
-
   const { data: lead, error } = await supabase
     .from("leads")
     .select("airtable_record_id")
@@ -95,9 +102,26 @@ export async function pushDealStatusWithReason(
     return { ok: false, error: "Lead has no airtable_record_id — nothing to sync." };
   }
 
-  const stage = await updateDealStage(lead.airtable_record_id, status, previousStatus);
-  if (!stage.ok) return stage;
-  return updateDealNotes(lead.airtable_record_id, { dq_reason: trimmed });
+  const at = await updateDealStageAndReason(
+    lead.airtable_record_id,
+    status,
+    trimmed,
+    previousStatus
+  );
+  if (!at.ok) return at;
+
+  const { data: updated, error: upErr } = await supabase
+    .from("leads")
+    .update({ status })
+    .eq("id", leadId)
+    .select("id");
+  if (upErr) {
+    return { ok: false, error: `Saved to Airtable, but the dashboard copy failed (${upErr.message}).` };
+  }
+  if (!updated?.length) {
+    return { ok: false, error: "Saved to Airtable, but the dashboard copy was not updated (no access)." };
+  }
+  return { ok: true };
 }
 
 // Mirror dashboard-edited notes / recording link back to Airtable so the next
